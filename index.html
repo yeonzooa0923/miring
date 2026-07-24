@@ -402,7 +402,7 @@
 
     </main>
 
-    <!-- 관리자 로그인 (Firebase Authentication 정식 인증) 모달 -->
+    <!-- 관리자 로그인 (Firebase Auth 이메일 인증 방식) 모달 -->
     <div id="admin-login-modal" class="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300">
         <div class="bg-[#ffffff] dark:bg-night-light rounded-3xl shadow-2xl w-11/12 max-w-sm p-6 transform scale-95 transition-all duration-300 border-4 border-brand">
             <div class="flex justify-between items-center mb-4">
@@ -414,13 +414,13 @@
                 </button>
             </div>
             <p class="text-xs text-gray-500 dark:text-gray-400 mb-4 leading-relaxed">
-                하드코딩된 비밀번호를 제거하고 **Firebase Auth** 인증 방식으로 변경되었습니다. 등록된 관리자 이메일과 비밀번호로 로그인하세요.
+                미리 등록된 Firebase 관리자 계정 이메일과 비밀번호를 입력해 로그인해주세요.
             </p>
             
             <form id="admin-login-form" onsubmit="event.preventDefault(); handleAdminAuthSubmit();" class="space-y-3">
                 <div>
                     <label class="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">관리자 이메일</label>
-                    <input type="email" id="admin-email" required class="w-full bg-white dark:bg-night-dark border-2 border-violet-100/70 dark:border-brand-deep/30 text-gray-900 dark:text-gray-200 rounded-xl p-3 outline-none font-bold focus:border-brand text-sm" placeholder="admin@miring.com">
+                    <input type="email" id="admin-email" required class="w-full bg-white dark:bg-night-dark border-2 border-violet-100/70 dark:border-brand-deep/30 text-gray-900 dark:text-gray-200 rounded-xl p-3 outline-none font-bold focus:border-brand text-sm" placeholder="admin@example.com">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-600 dark:text-gray-300 mb-1">비밀번호</label>
@@ -428,11 +428,8 @@
                 </div>
                 
                 <div class="pt-2 flex flex-col gap-2">
-                    <button type="submit" id="admin-submit-btn" class="w-full py-3 rounded-2xl bg-brand text-white font-bold hover:bg-brand-dark transition-colors shadow-md flex items-center justify-center gap-2">
+                    <button type="submit" id="admin-submit-btn" class="w-full py-3 rounded-2xl bg-brand text-white font-bold hover:bg-brand-dark transition-colors shadow-md flex items-center justify-center gap-2 squishy">
                         <i class="fa-solid fa-right-to-bracket"></i> 관리자 로그인
-                    </button>
-                    <button type="button" onclick="handleAdminRegister()" class="w-full py-2.5 rounded-2xl bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 font-bold hover:bg-gray-200 text-xs transition-colors">
-                        관리자 계정 신규 생성 (최초 1회)
                     </button>
                 </div>
             </form>
@@ -464,7 +461,7 @@
         </div>
     </div>
 
-    <!-- 담벼락 완두 유저 추가 모달 -->
+    <!-- 완두 유저 추가 모달 -->
     <div id="add-user-modal" class="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-300">
         <div class="bg-white dark:bg-night-light rounded-3xl shadow-2xl w-11/12 max-w-sm p-6 transform scale-95 transition-all duration-300 border-4 border-brand">
             <div class="flex justify-between items-center mb-4 border-b-2 border-dashed border-violet-100 dark:border-brand-deep/30 pb-3">
@@ -667,22 +664,18 @@
             signInAnonymously, 
             signInWithCustomToken, 
             signInWithEmailAndPassword, 
-            createUserWithEmailAndPassword, 
             signOut, 
             onAuthStateChanged 
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         import { 
             getFirestore, 
             doc, 
-            getDoc, 
             setDoc, 
-            onSnapshot, 
-            collection 
+            onSnapshot 
         } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'miring-profile-app';
         
-        // Demo/Fallback firebase config structure
         const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
             apiKey: "AIzaSyDemoKeyForMiringApp123456789",
             authDomain: "miring-app.firebaseapp.com",
@@ -696,7 +689,7 @@
         const auth = getAuth(app);
         const db = getFirestore(app);
 
-        // State variables
+        // Global State Variables
         let currentUser = null;
         let isAdminLoggedIn = false;
         let activeEditUserId = null;
@@ -756,7 +749,6 @@
             ]
         };
 
-        // Toast helper
         window.showToast = function(msg, type = 'info') {
             const container = document.getElementById('toast-container');
             const toast = document.createElement('div');
@@ -775,7 +767,6 @@
             }, 3500);
         };
 
-        // Initialize Authentication
         async function initAuth() {
             try {
                 if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
@@ -790,11 +781,9 @@
 
         onAuthStateChanged(auth, (user) => {
             currentUser = user;
-            // If signed in with email (isAnonymous is false), recognize as Admin
             isAdminLoggedIn = user && !user.isAnonymous;
             updateAdminUI();
             
-            // Listen to Firestore updates if available
             if (user) {
                 setupFirestoreSync();
             }
@@ -879,25 +868,6 @@
             }
         };
 
-        window.handleAdminRegister = async function() {
-            const email = document.getElementById('admin-email').value.trim();
-            const password = document.getElementById('admin-password').value;
-
-            if (!email || password.length < 6) {
-                showToast('올바른 이메일과 6자리 이상의 비밀번호를 입력하세요.', 'error');
-                return;
-            }
-
-            try {
-                await createUserWithEmailAndPassword(auth, email, password);
-                showToast('신규 관리자 계정이 생성되었습니다!', 'success');
-                closeAdminLoginModal();
-            } catch (err) {
-                console.error("Register failed:", err);
-                showToast(`계정 생성 실패: ${err.message}`, 'error');
-            }
-        };
-
         window.handleAdminSignOut = async function() {
             try {
                 await signOut(auth);
@@ -913,9 +883,13 @@
             const indicator = document.getElementById('loading-indicator');
             if (indicator) indicator.classList.remove('hidden');
 
+            // Strictly structured Firestore paths according to Mandatory Rules
             const profileDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'profile', 'mainDoc');
-            
-            // Listen profile
+            const noticesDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'notices', 'mainDoc');
+            const scheduleDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'schedule', 'mainDoc');
+            const bangsellDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'bangsell', 'mainDoc');
+
+            // Listen Profile Data
             onSnapshot(profileDocRef, (snap) => {
                 if (snap.exists()) {
                     state.profile = { ...state.profile, ...snap.data() };
@@ -923,18 +897,48 @@
                 }
                 if (indicator) indicator.classList.add('hidden');
             }, (err) => {
-                console.warn("Firestore profile sync fallback:", err);
+                console.warn("Firestore profile sync notice:", err);
                 if (indicator) indicator.classList.add('hidden');
+            });
+
+            // Listen Notices Data
+            onSnapshot(noticesDocRef, (snap) => {
+                if (snap.exists() && snap.data().list) {
+                    state.notices = snap.data().list;
+                    renderNotices();
+                }
+            }, (err) => {
+                console.warn("Firestore notices sync notice:", err);
+            });
+
+            // Listen Schedule Data
+            onSnapshot(scheduleDocRef, (snap) => {
+                if (snap.exists() && snap.data().list) {
+                    state.schedule = snap.data().list;
+                    renderSchedule();
+                }
+            }, (err) => {
+                console.warn("Firestore schedule sync notice:", err);
+            });
+
+            // Listen Bangsell Homework Data
+            onSnapshot(bangsellDocRef, (snap) => {
+                if (snap.exists() && snap.data().list) {
+                    state.bangsell = snap.data().list;
+                    renderBangsell();
+                }
+            }, (err) => {
+                console.warn("Firestore bangsell sync notice:", err);
             });
         }
 
-        async function saveProfileToFirestore() {
+        async function saveSectionToFirestore(sectionKey, dataToSave) {
             if (!currentUser || !isAdminLoggedIn) return;
             try {
-                const profileDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'profile', 'mainDoc');
-                await setDoc(profileDocRef, state.profile, { merge: true });
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', sectionKey, 'mainDoc');
+                await setDoc(docRef, dataToSave, { merge: true });
             } catch (err) {
-                console.warn("Firestore save fallback (local mode active):", err);
+                console.warn(`Firestore save error on ${sectionKey}:`, err);
             }
         }
 
@@ -948,16 +952,13 @@
         function renderProfile() {
             const p = state.profile;
             
-            // Text Bio
             document.getElementById('profile-intro-text').innerText = p.intro || '';
             
-            // Tags
             const tagContainer = document.getElementById('profile-tags-container');
             tagContainer.innerHTML = (p.tags || []).map(t => 
                 `<span class="px-3 py-1 bg-violet-50 dark:bg-brand-deep/30 text-brand-dark dark:text-brand rounded-xl text-xs font-bold border border-violet-100 dark:border-brand-deep/40">#${t}</span>`
             ).join('');
 
-            // D-Day
             const ddayContainer = document.getElementById('dday-container');
             const today = new Date();
             today.setHours(0, 0, 0, 0);
@@ -979,12 +980,10 @@
                 `;
             }).join('');
 
-            // Broadcast details
             document.getElementById('profile-broadcast-time').innerText = p.broadcastTime || '';
             document.getElementById('profile-broadcast-content').innerText = p.broadcastContent || '';
             document.getElementById('profile-broadcast-game').innerText = p.broadcastGame || '';
 
-            // Likes / Dislikes
             document.getElementById('profile-likes-container').innerHTML = (p.likes || []).map(l =>
                 `<span class="px-2.5 py-1 bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 rounded-lg text-xs font-bold">${l}</span>`
             ).join('');
@@ -993,13 +992,11 @@
                 `<span class="px-2.5 py-1 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 rounded-lg text-xs font-bold">${d}</span>`
             ).join('');
 
-            // Links
             if (p.soop) document.getElementById('profile-soop-link').href = p.soop;
             if (p.youtube) document.getElementById('profile-youtube-link').href = p.youtube;
             if (p.cafe) document.getElementById('profile-cafe-link').href = p.cafe;
             if (p.fancim) document.getElementById('profile-fancim-link').href = p.fancim;
 
-            // Banner
             if (p.banner) {
                 document.getElementById('profile-banner-img').src = p.banner;
             }
@@ -1092,8 +1089,9 @@
 
             const deleteBtn = document.getElementById('delete-user-confirm-btn');
             deleteBtn.classList.remove('hidden');
-            deleteBtn.onclick = () => {
+            deleteBtn.onclick = async () => {
                 state.bangsell = state.bangsell.filter(u => u.id !== userId);
+                await saveSectionToFirestore('bangsell', { list: state.bangsell });
                 closeUpboEditModal();
                 renderBangsell();
                 showToast('완두가 삭제되었습니다.', 'info');
@@ -1121,25 +1119,27 @@
             `).join('');
         }
 
-        window.toggleItemDone = function(userId, itemIdx) {
+        window.toggleItemDone = async function(userId, itemIdx) {
             const user = state.bangsell.find(u => u.id === userId);
             if (user && user.items[itemIdx]) {
                 user.items[itemIdx].done = !user.items[itemIdx].done;
                 renderModalItems(user);
                 renderBangsell();
+                await saveSectionToFirestore('bangsell', { list: state.bangsell });
             }
         };
 
-        window.deleteItem = function(userId, itemIdx) {
+        window.deleteItem = async function(userId, itemIdx) {
             const user = state.bangsell.find(u => u.id === userId);
             if (user) {
                 user.items.splice(itemIdx, 1);
                 renderModalItems(user);
                 renderBangsell();
+                await saveSectionToFirestore('bangsell', { list: state.bangsell });
             }
         };
 
-        window.addNewItem = function() {
+        window.addNewItem = async function() {
             const input = document.getElementById('new-item-name');
             const val = input.value.trim();
             if (!val || !activeEditUserId) return;
@@ -1150,6 +1150,7 @@
                 input.value = '';
                 renderModalItems(user);
                 renderBangsell();
+                await saveSectionToFirestore('bangsell', { list: state.bangsell });
             }
         };
 
@@ -1172,7 +1173,7 @@
             modal.children[0].classList.add('scale-95');
         };
 
-        window.submitNewUser = function() {
+        window.submitNewUser = async function() {
             const nick = document.getElementById('new-user-nickname').value.trim();
             const soop = document.getElementById('new-user-id').value.trim();
 
@@ -1191,6 +1192,7 @@
             document.getElementById('new-user-nickname').value = '';
             document.getElementById('new-user-id').value = '';
 
+            await saveSectionToFirestore('bangsell', { list: state.bangsell });
             closeAddUserModal();
             renderBangsell();
             showToast(`${nick} 완두가 새롭게 등록되었습니다! 💚`, 'success');
@@ -1281,7 +1283,6 @@
                 if (urlVal) p.banner = urlVal;
             }
 
-            // D-Days gather
             const nameInputs = document.querySelectorAll('.dday-name-input');
             const dateInputs = document.querySelectorAll('.dday-date-input');
             p.dday = [];
@@ -1291,7 +1292,7 @@
                 }
             });
 
-            await saveProfileToFirestore();
+            await saveSectionToFirestore('profile', state.profile);
             renderProfile();
             closeProfileEditModal();
             showToast('프로필 정보가 수정되었습니다! 💜', 'success');
@@ -1322,7 +1323,7 @@
             `).join('');
         }
 
-        window.addNewNotice = function() {
+        window.addNewNotice = async function() {
             const type = document.getElementById('new-notice-type').value;
             const content = document.getElementById('new-notice-content').value.trim();
             const link = document.getElementById('new-notice-link').value.trim();
@@ -1331,12 +1332,15 @@
             state.notices.push({ id: 'n_' + Date.now(), type, content, link });
             document.getElementById('new-notice-content').value = '';
             document.getElementById('new-notice-link').value = '';
+            
+            await saveSectionToFirestore('notices', { list: state.notices });
             renderNoticeEditList();
             renderNotices();
         };
 
-        window.removeNotice = function(idx) {
+        window.removeNotice = async function(idx) {
             state.notices.splice(idx, 1);
+            await saveSectionToFirestore('notices', { list: state.notices });
             renderNoticeEditList();
             renderNotices();
         };
@@ -1370,11 +1374,12 @@
             modal.children[0].classList.remove('scale-95');
         };
 
-        window.saveScheduleChanges = function() {
+        window.saveScheduleChanges = async function() {
             state.schedule.forEach((s, i) => {
                 s.title = document.getElementById(`sched-title-${i}`).value.trim();
                 s.tag = document.getElementById(`sched-tag-${i}`).value;
             });
+            await saveSectionToFirestore('schedule', { list: state.schedule });
             renderSchedule();
             closeScheduleEditModal();
             showToast('주간 일정이 업데이트 되었습니다! 🗓️', 'success');
@@ -1386,7 +1391,6 @@
             modal.children[0].classList.add('scale-95');
         };
 
-        // Theme Toggle
         const themeBtn = document.getElementById('theme-toggle');
         const mobileThemeBtn = document.getElementById('mobile-theme-toggle');
 
@@ -1402,16 +1406,13 @@
         themeBtn.addEventListener('click', toggleTheme);
         mobileThemeBtn.addEventListener('click', toggleTheme);
 
-        // Mobile Menu Toggle
         document.getElementById('mobile-menu-btn').addEventListener('click', () => {
             const menu = document.getElementById('mobile-menu');
             menu.classList.toggle('hidden');
         });
 
-        // Search Listener
         document.getElementById('upbo-search').addEventListener('input', renderBangsell);
 
-        // Falling Stars background effect
         function createStarParticle() {
             const container = document.getElementById('star-bg-effects');
             if (!container) return;
@@ -1428,7 +1429,6 @@
 
         setInterval(createStarParticle, 800);
 
-        // Bootstrapping
         window.onload = function() {
             initAuth();
             renderAll();
